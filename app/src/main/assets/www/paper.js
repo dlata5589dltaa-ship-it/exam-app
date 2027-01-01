@@ -7,7 +7,8 @@ const FONTS = {
   tajawal: ['تجوال', 'Tajawal'],
   naskh: ['نسخ', 'Noto Naskh Arabic'],
   cairo: ['القاهرة', 'Cairo'],
-  scheherazade: ['شهرزاد', 'Scheherazade New']
+  scheherazade: ['شهرزاد', 'Scheherazade New'],
+  quran: ['الأميري القرآني', 'Amiri Quran']
 };
 
 const LANGS = {
@@ -34,6 +35,12 @@ function bLabel(x, i) {
 }
 function pLabel(x, i) {
   return x.pStyle === 'dash' ? '-' : x.pStyle === 'paren' ? `(${num(x, i + 1)})` : `${num(x, i + 1)}.`;
+}
+
+function paperFonts(x) {
+  const keys = new Set([x.font]);
+  x.items.forEach(i => (i.parts || []).forEach(q => { if (q.quran) keys.add(q.quran.font); }));
+  return [...keys].map(fontFaces).join('');
 }
 
 function fontFaces(key) {
@@ -71,6 +78,7 @@ const PAPER_CSS = `
 .page .sep{border-top:1px solid #000;margin:9px 0}
 .page .gap{height:10px}
 .page .verse{text-align:center;padding:4px 30px}
+.page .verse.quran{line-height:2.2}
 .page .ansline{height:2.1em;border-bottom:1px dotted #555;margin:0 20px}
 .page .pic{text-align:center;padding:6px 0}
 .page .pic img{max-width:80%;max-height:320px}
@@ -109,6 +117,7 @@ function blocks(x) {
     for (const part of it.parts) {
       if (part.type === 'branch') { add(`<div class="item branch"><b>${bLabel(x, b++)}</b><div class="txt">${part.text}</div></div>`); p = 0; }
       else if (part.type === 'point') add(`<div class="item point"><b>${pLabel(x, p++)}</b><div class="txt">${part.text}</div></div>`);
+      else if (part.type === 'verse' && part.quran) add(`<div class="verse quran" style="font-family:'${FONTS[part.quran.font][1]}';font-size:${part.quran.scale}em;font-weight:400">${part.text}</div>`);
       else if (part.type === 'verse') add(`<div class="verse txt">${part.text}</div>`);
       else if (part.type === 'image') add(`<div class="pic"><img src="${part.src}" alt=""/></div>`);
       else for (let i = 0; i < part.n; i++) add('<div class="ansline"></div>');
@@ -123,17 +132,21 @@ function blocks(x) {
 function convertDigits(root, mode) {
   if (mode === 'keep') return;
   const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  while (w.nextNode()) w.currentNode.nodeValue = (mode === 'ar' ? toAr : toEn)(w.currentNode.nodeValue);
+  while (w.nextNode()) if (!w.currentNode.parentElement.closest('.quran')) w.currentNode.nodeValue = (mode === 'ar' ? toAr : toEn)(w.currentNode.nodeValue);
 }
 
 /* يعيد {pages, warning}. يقيس داخل الصفحة نفسها حتى يطابق التقسيم ما سيُطبع. */
 async function buildPages(x) {
   let style = document.getElementById('paperCss');
   if (!style) { style = document.createElement('style'); style.id = 'paperCss'; document.head.appendChild(style); }
-  style.textContent = fontFaces(x.font) + PAPER_CSS;
+  style.textContent = paperFonts(x) + PAPER_CSS;
   if (document.fonts) {
     const fam = `${x.weight} ${x.size * 4 / 3}px "${FONTS[x.font][1]}"`;
-    try { await document.fonts.load(fam, 'أبجد'); await document.fonts.ready; } catch (e) {}
+    try {
+      await document.fonts.load(fam, 'أبجد');
+      await document.fonts.load('20px "Amiri Quran"', 'أبجد');
+      await document.fonts.ready;
+    } catch (e) {}
   }
   const host = document.createElement('div');
   host.style.cssText = 'position:absolute;left:-10000px;top:0';
@@ -195,7 +208,7 @@ async function pageToJpeg(page, x, scale = 2.4) {
   const clone = page.cloneNode(true);
   clone.style.transform = 'none';
   const xhtml = new XMLSerializer().serializeToString(clone).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
-  const css = (fontFaces(x.font) + PAPER_CSS).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const css = (paperFonts(x) + PAPER_CSS).replace(/&/g, '&amp;').replace(/</g, '&lt;');
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${PAGE_W * scale}" height="${PAGE_H * scale}" viewBox="0 0 ${PAGE_W} ${PAGE_H}"><foreignObject width="${PAGE_W}" height="${PAGE_H}"><div xmlns="http://www.w3.org/1999/xhtml" dir="${page.dir}"><style>${css}</style>${xhtml}</div></foreignObject></svg>`;
   const img = new Image();
   await new Promise((ok, no) => { img.onload = ok; img.onerror = () => no(new Error('تعذر رسم الصفحة')); img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); });

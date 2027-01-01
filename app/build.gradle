@@ -9,8 +9,8 @@ android {
         applicationId 'iq.exam.paper'
         minSdk 24
         targetSdk 34
-        versionCode 1
-        versionName '1.0'
+        versionCode 2
+        versionName '1.1'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
@@ -30,7 +30,8 @@ tasks.register('fetchFonts') {
             tajawal     : ['tajawal/Tajawal-Regular.ttf', 'tajawal/Tajawal-Bold.ttf'],
             naskh       : ['notonaskharabic/NotoNaskhArabic%5Bwght%5D.ttf', null],
             cairo       : ['cairo/Cairo%5Bslnt%2Cwght%5D.ttf', null],
-            scheherazade: ['scheherazadenew/ScheherazadeNew-Regular.ttf', 'scheherazadenew/ScheherazadeNew-Bold.ttf']
+            scheherazade: ['scheherazadenew/ScheherazadeNew-Regular.ttf', 'scheherazadenew/ScheherazadeNew-Bold.ttf'],
+            quran       : ['amiriquran/AmiriQuran-Regular.ttf', null]
         ]
         def cache = layout.buildDirectory.dir('font-cache').get().asFile
         cache.mkdirs()
@@ -52,7 +53,7 @@ tasks.register('fetchFonts') {
         def js = new StringBuilder('window.FONT_DATA={')
         fonts.each { key, p -> js << "${key}:{regular:'${load(p[0])}',bold:'${load(p[1])}'}," }
         js << '};\n'
-        js << '''(function(){var n={amiri:'Amiri',tajawal:'Tajawal',naskh:'Noto Naskh Arabic',cairo:'Cairo',scheherazade:'Scheherazade New'},c='';
+        js << '''(function(){var n={amiri:'Amiri',tajawal:'Tajawal',naskh:'Noto Naskh Arabic',cairo:'Cairo',scheherazade:'Scheherazade New',quran:'Amiri Quran'},c='';
 for(var k in FONT_DATA){var f=FONT_DATA[k],add=function(d,w){if(d)c+="@font-face{font-family:'"+n[k]+"';font-weight:"+w+";src:url(data:font/ttf;base64,"+d+")}"};add(f.regular,f.bold?400:'100 900');add(f.bold,700)}
 var s=document.createElement('style');s.textContent=c;document.head.appendChild(s)})();
 '''
@@ -62,3 +63,25 @@ var s=document.createElement('style');s.textContent=c;document.head.appendChild(
     }
 }
 preBuild.dependsOn 'fetchFonts'
+
+// نص القرآن الكريم: إصدار ثابت، ويفشل البناء إذا كان ناقصاً
+tasks.register('fetchQuran') {
+    doLast {
+        def data = new groovy.json.JsonSlurper().parse(new URL('https://cdn.jsdelivr.net/npm/quran-json@3.1.2/dist/quran.json'), 'UTF-8')
+        int total = data.sum { it.verses.size() }
+        if (data.size() != 114 || total != 6236) throw new GradleException("Quran data incomplete: ${data.size()} surahs, ${total} verses")
+        data.eachWithIndex { s, i ->
+            if (s.id != i + 1 || s.total_verses != s.verses.size()) throw new GradleException("Bad surah ${i + 1}")
+            s.verses.eachWithIndex { v, j ->
+                if (v.id != j + 1 || !v.text?.trim()) throw new GradleException("Bad verse ${i + 1}:${j + 1}")
+            }
+        }
+        def rows = data.collect { s -> [s.name, s.verses.collect { it.text }] }
+        def out = new File(fontDir, 'www/quran.js')
+        out.parentFile.mkdirs()
+        out.setText('window.QURAN=' + groovy.json.JsonOutput.toJson(rows) + ';', 'UTF-8')
+        println "QURAN OK: ${data.size()} surahs, ${total} verses"
+        [[1, 1], [2, 1], [112, 1]].each { s, v -> println "QURAN CHECK ${s}:${v} ${data[s - 1].verses[v - 1].text}" }
+    }
+}
+preBuild.dependsOn 'fetchQuran'

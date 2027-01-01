@@ -160,7 +160,7 @@ function info() {
     ${sel('نوع أرقام الترقيم', 'numerals', [['ar', 'عربية (١٢٣)'], ['en', 'إنجليزية (123)']])}
     ${sel('الأرقام داخل النص', 'inline', [['keep', 'كما كتبتها'], ['ar', 'عرض ١٢٣'], ['en', 'عرض 123']])}</div>
   <div class="card"><h2>الخط والترقيم</h2>
-    ${sel('خط الطباعة', 'font', Object.entries(FONTS).map(([k, v]) => [k, v[0]]))}
+    ${sel('خط الطباعة', 'font', Object.entries(FONTS).filter(([k]) => k !== 'quran').map(([k, v]) => [k, v[0]]))}
     ${sel('وزن الخط', 'weight', [[400, 'عادي'], [700, 'عريض']])}
     <label>حجم الخط</label><div class="row"><button data-a="size" data-v="-1">−</button><span class="badge">${num(X, X.size)}</span><button data-a="size" data-v="1">＋</button></div>
     ${sel('ترقيم الأسئلة', 'qStyle', [['slash', 'س/١'], ['colon', 'س١:'], ['word', 'السؤال الأول:']])}
@@ -217,7 +217,8 @@ function edit() {
       if (x.type === 'branch') { name = bLabel(X, b++); p = 0; }
       else if (x.type === 'point') name = pLabel(X, p++);
       else name = {verse: 'آية / حديث', lines: 'أسطر إجابة', image: 'صورة'}[x.type];
-      if (x.type === 'lines') body = `<div class="row"><button data-a="lines" data-id="${x.id}" data-v="-1">−</button><span class="badge">${num(X, x.n)}</span><button data-a="lines" data-id="${x.id}" data-v="1">＋</button></div>`;
+      if (x.quran) body = `<div class="ed" style="font-family:'${FONTS[x.quran.font][1]}';line-height:2.2">${x.text}</div>`;
+      else if (x.type === 'lines') body = `<div class="row"><button data-a="lines" data-id="${x.id}" data-v="-1">−</button><span class="badge">${num(X, x.n)}</span><button data-a="lines" data-id="${x.id}" data-v="1">＋</button></div>`;
       else if (x.type === 'image') body = `<img src="${x.src}" style="max-width:100%;max-height:180px" alt="">`;
       else body = ed(x.id, x.text, x.type === 'verse' ? '﴿ … ﴾ أو نص الحديث' : 'اكتب هنا…') + voice(x.id);
       return `<div class="part ${x.type}"><div class="row"><b class="grow">${name}</b>${tools(x.id)}</div>${body}</div>`;
@@ -226,7 +227,8 @@ function edit() {
       <div class="row"><span class="badge">${qLabel(X, it.hidden ? qi : qi++)}</span>
       <button data-a="grade" data-id="${it.id}">${it.grade ? num(X, it.grade) + ' درجة' : '＋ درجة'}</button><span class="grow"></span>${tools(it.id, it.hidden)}</div>
       ${ed(it.id, it.text, 'نص السؤال…')}${voice(it.id)}${parts}
-      <div class="row" style="margin-top:10px">${[['branch', '＋ فرع'], ['point', '＋ نقطة'], ['verse', 'آية/حديث'], ['lines', 'أسطر إجابة']].map(([t, n]) => `<button data-a="part" data-t="${t}" data-id="${it.id}">${n}</button>`).join('')}
+      <div class="row" style="margin-top:10px">${[['branch', '＋ فرع'], ['point', '＋ نقطة'], ['verse', 'حديث / نص'], ['lines', 'أسطر إجابة']].map(([t, n]) => `<button data-a="part" data-t="${t}" data-id="${it.id}">${n}</button>`).join('')}
+      <button data-a="quran" data-id="${it.id}">📖 آية قرآنية</button>
       <label><button data-a="pic" data-id="${it.id}">صورة</button></label></div></div><hr class="qsep">`;
   }).join('');
   $('#view').innerHTML = `<div class="card total" id="total">${totalText()}</div>${toolbar()}${html}<button data-a="section">＋ قسم جديد</button>`;
@@ -328,6 +330,7 @@ const actions = {
   addQ: () => { X.items.push(question()); commit(); render(); window.scrollTo(0, document.body.scrollHeight); },
   section: () => { X.items.push({type: 'section', id: uid(), text: 'القسم الثاني'}); commit(); render(); },
   part: d => { find(d.id).obj.parts.push(part(d.t)); commit(); render(); },
+  quran: d => quranBox(d.id),
   pic: d => pickImage(src => find(d.id).obj.parts.push({type: 'image', id: uid(), src})),
   lines: d => { const p = find(d.id).obj; p.n = Math.max(1, Math.min(30, p.n + +d.v)); commit(); render(); },
   hide: d => { const q = find(d.id).obj; q.hidden = !q.hidden; commit(); render(); },
@@ -356,6 +359,57 @@ function move(id, dir) {
   if (j < 0 || j >= f.list.length) return;
   [f.list[f.i], f.list[j]] = [f.list[j], f.list[f.i]];
   commit(); render();
+}
+
+/* ---------- القرآن الكريم ---------- */
+/* يسمح بالحذف فقط: كل كلمة باقية يجب أن تكون من النص الأصلي وبالترتيب نفسه */
+function onlyDeleted(original, edited) {
+  const a = original.split(/\s+/), b = edited.split(/\s+/).filter(Boolean);
+  let i = 0;
+  return b.length > 0 && b.every(w => { while (i < a.length && a[i] !== w) i++; return i++ < a.length; });
+}
+
+function quranBox(questionId) {
+  if (!window.QURAN) return toast('نص القرآن غير موجود في هذه النسخة');
+  const m = $('#modal');
+  m.innerHTML = `<div class="card"><h2>إضافة آية قرآنية</h2>
+    <div class="field"><label>السورة</label><select id="qs">${QURAN.map((s, i) => `<option value="${i}">${i + 1}. ${s[0]}</option>`).join('')}</select></div>
+    <div class="row"><input type="text" inputmode="numeric" id="qf" placeholder="من آية" value="1"><input type="text" inputmode="numeric" id="qt" placeholder="إلى (اختياري)"></div>
+    <small id="qc"></small>
+    <div class="row"><button class="p" id="qg">جلب الآية</button></div>
+    <div class="field"><textarea id="qx" rows="4" placeholder="يمكنك حذف أي جزء لا تريده" dir="rtl"></textarea></div>
+    <div class="field"><label>المصدر</label><input type="text" id="qr"></div>
+    <div class="field"><label>حجم الآية <span id="qv">1.2</span></label><input type="range" id="qz" min="0.8" max="2" step="0.1" value="1.2" style="width:100%"></div>
+    <div class="field"><select id="qn"><option value="quran">الأميري القرآني</option><option value="amiri">أميري</option><option value="scheherazade">شهرزاد</option></select></div>
+    <div class="row"><button class="p grow" id="qa">✓ إضافة للسؤال</button><button id="qno">إلغاء</button></div>
+    <small>النص العثماني: موسوعة القرآن الكريم (quranenc.com) عبر quran-json، رخصة CC BY 4.0</small></div>`;
+  m.hidden = false;
+  let original = '';
+  const clear = () => { original = ''; $('#qx').value = ''; $('#qr').value = ''; $('#qc').textContent = `عدد الآيات: ${toAr(QURAN[+$('#qs').value][1].length)}`; };
+  clear();
+  $('#qs').onchange = $('#qf').oninput = $('#qt').oninput = clear;
+  $('#qn').onchange = () => $('#qx').style.fontFamily = `'${FONTS[$('#qn').value][1]}'`;
+  $('#qn').onchange();
+  $('#qz').oninput = () => $('#qv').textContent = $('#qz').value;
+  $('#qg').onclick = () => {
+    const [name, verses] = QURAN[+$('#qs').value];
+    const from = parseInt(toEn($('#qf').value), 10), to = $('#qt').value.trim() ? parseInt(toEn($('#qt').value), 10) : from;
+    if (!(from >= 1 && to >= from && to <= verses.length)) return toast(`أدخل أرقاماً بين ١ و${toAr(verses.length)}`);
+    const list = verses.slice(from - 1, to);
+    original = list.length === 1 ? list[0] : list.map((v, i) => `${v} \u06DD${toAr(from + i)}`).join(' ');
+    $('#qx').value = original;
+    $('#qr').value = `${name}: ${toAr(from)}${to > from ? '-' + toAr(to) : ''}`;
+  };
+  $('#qa').onclick = () => {
+    const text = $('#qx').value.trim();
+    if (!original) return toast('اضغط «جلب الآية» أولاً');
+    if (!onlyDeleted(original, text)) return toast('يسمح بحذف كلمات فقط. اضغط «جلب الآية» لاستعادة النص.');
+    const ref = $('#qr').value.trim();
+    find(questionId).obj.parts.push({type: 'verse', id: uid(), text: `﴿${esc(text)}﴾${ref ? ` [${esc(ref)}]` : ''}`,
+      quran: {font: $('#qn').value, scale: +$('#qz').value}});
+    m.hidden = true; commit(); render();
+  };
+  $('#qno').onclick = () => m.hidden = true;
 }
 
 /* ---------- الأحداث ---------- */

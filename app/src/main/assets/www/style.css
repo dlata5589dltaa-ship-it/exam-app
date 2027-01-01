@@ -42,5 +42,7 @@ input[type=text],input[type=number],select{width:100%;border:1px solid var(--lin
 .pagebox>.page{transform-origin:top right}
 #modal{position:fixed;inset:0;background:#0007;z-index:20;display:flex;align-items:center;justify-content:center;padding:24px}
 #modal[hidden],#toast[hidden]{display:none}
-#modal .card{width:100%;max-width:360px;margin:0}
+#modal .card{width:100%;max-width:360px;margin:0;max-height:100%;overflow:auto}
+#modal .row,#modal .field{margin:8px 0}
+#modal textarea{width:100%;border:1px solid var(--line);border-radius:12px;padding:9px;font-size:20px;line-height:2}
 #toast{position:fixed;bottom:80px;left:16px;right:16px;background:#16261e;color:#fff;padding:11px;border-radius:12px;text-align:center;z-index:30}
