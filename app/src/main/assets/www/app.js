@@ -28,7 +28,7 @@ const part = (type, text = '') => ({type, id: uid(), text, ...(type === 'lines' 
 function sample() {
   const x = blank();
   x.items = [
-    question('قال تعالى:', 20, [part('verse', '﴿إِنَّمَا الْمُؤْمِنُونَ إِخْوَةٌ فَأَصْلِحُوا بَيْنَ أَخَوَيْكُمْ﴾ [الحجرات: ١٠]'),
+    question('قال تعالى:', 20, [part('verse', '﴿إِنَّمَا الْمُؤْمِنُونَ إِخْوَةٌ فَأَصْلِحُوا بَيْنَ أَخَوَيْكُمْ﴾'),
       part('branch', 'ما المقصود بالأخوة في الآية الكريمة؟'), part('branch', 'استنتج فائدتين من الآية الكريمة.')]),
     question('اكتب الحديث النبوي الشريف الذي أوله: «إنما الأعمال بالنيات» ثم بيّن ما يرشد إليه.', 20),
     question('أجب عما يأتي:', 20, [part('branch', 'عرّف: الإخلاص، الصدق.'), part('branch', 'عدّد ثلاثاً من ثمرات الصدق.')]),
@@ -378,7 +378,8 @@ function quranBox(questionId) {
     <small id="qc"></small>
     <div class="row"><button class="p" id="qg">جلب الآية</button></div>
     <div class="field"><textarea id="qx" rows="4" placeholder="يمكنك حذف أي جزء لا تريده" dir="rtl"></textarea></div>
-    <div class="field"><label>المصدر</label><input type="text" id="qr"></div>
+    <label class="switch"><span>إظهار المصدر (السورة والآية)</span><input type="checkbox" id="qsh"></label>
+    <div class="field"><input type="text" id="qr" placeholder="المصدر"></div>
     <div class="field"><label>حجم الآية <span id="qv">1.2</span></label><input type="range" id="qz" min="0.8" max="2" step="0.1" value="1.2" style="width:100%"></div>
     <div class="field"><select id="qn"><option value="quran">الأميري القرآني</option><option value="amiri">أميري</option><option value="scheherazade">شهرزاد</option></select></div>
     <div class="row"><button class="p grow" id="qa">✓ إضافة للسؤال</button><button id="qno">إلغاء</button></div>
@@ -404,7 +405,7 @@ function quranBox(questionId) {
     const text = $('#qx').value.trim();
     if (!original) return toast('اضغط «جلب الآية» أولاً');
     if (!onlyDeleted(original, text)) return toast('يسمح بحذف كلمات فقط. اضغط «جلب الآية» لاستعادة النص.');
-    const ref = $('#qr').value.trim();
+    const ref = $('#qsh').checked ? $('#qr').value.trim() : '';
     find(questionId).obj.parts.push({type: 'verse', id: uid(), text: `﴿${esc(text)}﴾${ref ? ` [${esc(ref)}]` : ''}`,
       quran: {font: $('#qn').value, scale: +$('#qz').value}});
     m.hidden = true; commit(); render();
