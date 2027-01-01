@@ -1,0 +1,2 @@
+<resources><string name="app_name">ورقة الأسئلة</string>
+<style name="AppTheme" parent="android:Theme.Material.Light.NoActionBar"><item name="android:colorPrimaryDark">#0A5A39</item><item name="android:colorAccent">#0F7B4F</item></style></resources>

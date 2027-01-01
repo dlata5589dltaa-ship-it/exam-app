@@ -1,0 +1,64 @@
+plugins { id 'com.android.application' }
+
+def fontDir = layout.buildDirectory.dir('generated/fonts').get().asFile
+
+android {
+    namespace 'iq.exam.paper'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'iq.exam.paper'
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    sourceSets { main { assets.srcDirs += fontDir } }
+}
+
+dependencies { implementation 'androidx.core:core:1.13.1' }
+
+// ينزل الخطوط العربية (رخصة OFL) مرة واحدة أثناء البناء ويضمنها داخل التطبيق
+tasks.register('fetchFonts') {
+    doLast {
+        def base = 'https://raw.githubusercontent.com/google/fonts/main/ofl/'
+        def fonts = [
+            amiri       : ['amiri/Amiri-Regular.ttf', 'amiri/Amiri-Bold.ttf'],
+            tajawal     : ['tajawal/Tajawal-Regular.ttf', 'tajawal/Tajawal-Bold.ttf'],
+            naskh       : ['notonaskharabic/NotoNaskhArabic%5Bwght%5D.ttf', null],
+            cairo       : ['cairo/Cairo%5Bslnt%2Cwght%5D.ttf', null],
+            scheherazade: ['scheherazadenew/ScheherazadeNew-Regular.ttf', 'scheherazadenew/ScheherazadeNew-Bold.ttf']
+        ]
+        def cache = layout.buildDirectory.dir('font-cache').get().asFile
+        cache.mkdirs()
+        def load = { String path ->
+            if (path == null) return ''
+            def file = new File(cache, path.substring(path.lastIndexOf('/') + 1))
+            if (!file.exists()) {
+                try {
+                    def tmp = new File(cache, file.name + '.tmp')
+                    tmp.bytes = new URL(base + path).bytes
+                    tmp.renameTo(file)
+                } catch (IOException e) {
+                    logger.warn("WARNING: font not downloaded: ${path} (${e})")
+                    return ''
+                }
+            }
+            file.bytes.encodeBase64().toString()
+        }
+        def js = new StringBuilder('window.FONT_DATA={')
+        fonts.each { key, p -> js << "${key}:{regular:'${load(p[0])}',bold:'${load(p[1])}'}," }
+        js << '};\n'
+        js << '''(function(){var n={amiri:'Amiri',tajawal:'Tajawal',naskh:'Noto Naskh Arabic',cairo:'Cairo',scheherazade:'Scheherazade New'},c='';
+for(var k in FONT_DATA){var f=FONT_DATA[k],add=function(d,w){if(d)c+="@font-face{font-family:'"+n[k]+"';font-weight:"+w+";src:url(data:font/ttf;base64,"+d+")}"};add(f.regular,f.bold?400:'100 900');add(f.bold,700)}
+var s=document.createElement('style');s.textContent=c;document.head.appendChild(s)})();
+'''
+        def out = new File(fontDir, 'www/fonts.js')
+        out.parentFile.mkdirs()
+        out.setText(js.toString(), 'UTF-8')
+    }
+}
+preBuild.dependsOn 'fetchFonts'
