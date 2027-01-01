@@ -1,5 +1,7 @@
 name: Build APK
 on: [push, workflow_dispatch]
+permissions:
+  contents: write
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -12,3 +14,9 @@ jobs:
       - run: gradle assembleDebug
       - uses: actions/upload-artifact@v4
         with: { name: exam-paper-apk, path: app/build/outputs/apk/debug/app-debug.apk }
+      - name: Publish APK for direct download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk exam-paper.apk
+          gh release create "build-${{ github.run_number }}" exam-paper.apk --title "ورقة الأسئلة ${{ github.run_number }}" --notes "ملف التثبيت" --latest
